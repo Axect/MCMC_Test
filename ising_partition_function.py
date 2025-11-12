@@ -285,7 +285,7 @@ def plot_results(results, betas=None, mean_energies_vs_beta=None, energy_stds=No
         ax.legend()
 
     plt.tight_layout()
-    plt.savefig('/home/xteca/tbin/MC_Test/ising_thermodynamics_pymc.png', dpi=150)
+    plt.savefig('ising_thermodynamics_pymc.png', dpi=150)
     print("\nPlot saved: ising_thermodynamics_pymc.png")
 
     # Partition function related plot
@@ -302,13 +302,13 @@ def plot_results(results, betas=None, mean_energies_vs_beta=None, energy_stds=No
         ax.grid(True, alpha=0.3)
         ax.legend()
         plt.tight_layout()
-        plt.savefig('/home/xteca/tbin/MC_Test/partition_function_pymc.png', dpi=150)
+        plt.savefig('partition_function_pymc.png', dpi=150)
         print("Plot saved: partition_function_pymc.png")
 
 
 if __name__ == "__main__":
     np.random.seed(42)
-    size = 4  # 4x4 lattice
+    size = 8  # 4x4 lattice
     J = 1.0
 
     print("=" * 60)
