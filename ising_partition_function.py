@@ -1,12 +1,9 @@
 import numpy as np
 import pymc as pm
-import pytensor
 import pytensor.tensor as pt
 from pytensor.graph import Op, Apply
-import arviz as az
 import matplotlib.pyplot as plt
 from scipy import integrate
-import os
 
 
 class IsingModel2D:
@@ -100,6 +97,9 @@ def sample_ising_with_pymc(size=4, J=1.0, beta=0.5, n_samples=5000, n_tune=1000)
         energy_op = IsingEnergyOp(ising_model)
         energy = energy_op(spins)
 
+        # Store energy in trace to avoid recomputation
+        pm.Deterministic('energy', energy)
+
         # Boltzmann distribution log probability
         potential = pm.Potential('boltzmann', -beta * energy)
 
@@ -130,7 +130,7 @@ def estimate_partition_function(
     ln(Z(β)) = ln(Z(0)) - ∫_0^β <E(β')> dβ'
     """
     if beta_values is None:
-        beta_values = np.linspace(0.1, 1.0, 15)
+        beta_values = np.linspace(0.0, 1.0, 15)
 
     N = size * size
     log_Z_0 = N * np.log(2)  # Z = 2^N at β=0
@@ -145,22 +145,27 @@ def estimate_partition_function(
     energy_stds = []
 
     for beta in beta_values:
-        trace, ising_model = sample_ising_with_pymc(
-            size=size, J=J, beta=beta,
-            n_samples=n_samples, n_tune=n_tune
-        )
+        # At β=0, spins are random and <E> = 0 for h=0 Ising model
+        if beta < 1e-6:
+            mean_E = 0.0
+            std_E = 0.0
+            print(f"β = {beta:.4f}, <E> = {mean_E:.2f} (exact at β=0)")
+        else:
+            trace, ising_model = sample_ising_with_pymc(
+                size=size, J=J, beta=beta,
+                n_samples=n_samples, n_tune=n_tune
+            )
 
-        # Get samples from single chain
-        spins_samples = trace.posterior['spins'].values.reshape(-1, N)
-        energies = np.array([ising_model.energy(s) for s in spins_samples])
+            # Get energy from trace (no recomputation needed)
+            energies = trace.posterior['energy'].values.flatten()
 
-        mean_E = np.mean(energies)
-        std_E = np.std(energies)
+            mean_E = np.mean(energies)
+            std_E = np.std(energies)
+
+            print(f"β = {beta:.4f}, <E> = {mean_E:.2f} ± {std_E:.2f}")
 
         mean_energies.append(mean_E)
         energy_stds.append(std_E)
-
-        print(f"β = {beta:.4f}, <E> = {mean_E:.2f} ± {std_E:.2f}")
 
     # Numerical integration (trapezoidal rule)
     log_Z = log_Z_0 - integrate.trapezoid(mean_energies, beta_values)
@@ -204,9 +209,11 @@ def calculate_thermodynamic_properties(
             n_samples=n_samples, n_tune=n_tune
         )
 
-        # Get samples from single chain
+        # Get energy from trace (no recomputation needed)
+        energies = trace.posterior['energy'].values.flatten()
+
+        # Compute magnetization from spins
         spins_samples = trace.posterior['spins'].values.reshape(-1, N)
-        energies = np.array([ising_model.energy(s) for s in spins_samples])
         magnetizations = np.array([ising_model.magnetization(s) for s in spins_samples])
 
         mean_E = np.mean(energies)
@@ -308,8 +315,9 @@ def plot_results(results, betas=None, mean_energies_vs_beta=None, energy_stds=No
 
 if __name__ == "__main__":
     np.random.seed(42)
-    size = 8  # 4x4 lattice
+    size = 8  # 8x8 lattice
     J = 1.0
+    samples = 1500
 
     print("=" * 60)
     print("2D Ising Model - Partition Function Calculation with PyMC")
@@ -322,8 +330,8 @@ if __name__ == "__main__":
     # 1. Estimate partition function with PyMC
     betas, mean_energies, energy_stds, log_Z = estimate_partition_function(
         size=size, J=J,
-        beta_values=np.linspace(0.2, 0.8, 8),
-        n_samples=2500,
+        beta_values=np.linspace(0.0, 0.8, 9),
+        n_samples=samples,
         n_tune=1000
     )
 
@@ -338,7 +346,7 @@ if __name__ == "__main__":
     results = calculate_thermodynamic_properties(
         size=size, J=J,
         temperatures=temperatures,
-        n_samples=2500,
+        n_samples=samples,
         n_tune=1000
     )
 
